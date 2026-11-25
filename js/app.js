@@ -141,7 +141,7 @@ document.addEventListener('touchmove',e=>{
 },{passive:false});
 document.addEventListener('touchend',()=>{
  if(!page)return;const s=page;page=null;if(!s.on)return;
- const dir=s.dx<0?-1:1,to=s.i-dir,has=to>=0&&to<sessions.length;
+ const dir=s.dx<0?-1:1,to=s.i+dir,has=to>=0&&to<sessions.length;   // list is newest first: left = newer
  const go=has&&(Math.abs(s.dx)>innerWidth*.25||(Math.abs(s.dx)>50&&Math.abs(s.dx)/Math.max(1,Date.now()-s.t0)>.5));
  const ease='cubic-bezier(.2,.9,.3,1)';
  if(!go){app.animate([{transform:app.style.transform},{transform:'translateX(0)'}],{duration:260,easing:ease});app.style.transform='';return;}
