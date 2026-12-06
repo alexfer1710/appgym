@@ -294,7 +294,10 @@ modal.addEventListener('touchend',()=>{
  if(dy>120||(fast&&dy>40)){modal.style.transform='translateY(110%)';setTimeout(close,200);}else modal.style.transform='';
 });
 
-async function load(){exercises=await db.all('exercises');sessions=(await db.all('sessions')).sort((a,b)=>new Date(b.date)-new Date(a.date));draft=(await db.get('drafts','active'))?.value||null;}
+// Hyrox-style circuit: lives only under «Todos»; doing it just marks the day as a Hyrox day (no data kept).
+const CIRCUIT={id:'circuito',name:'Circuito',group:'Hyrox',grips:[],usesCable:false,image:null,deleted:false,circuit:true};
+const isCircuit=e=>e?.id===CIRCUIT.id;
+async function load(){exercises=await db.all('exercises');if(!exercises.some(isCircuit)){await db.put('exercises',CIRCUIT);exercises.push(CIRCUIT);}sessions=(await db.all('sessions')).sort((a,b)=>new Date(b.date)-new Date(a.date));draft=(await db.get('drafts','active'))?.value||null;}
 async function saveDraft(){if(draft)await db.put('drafts',{id:'active',value:draft});}
 async function saveSelection(){if(draft){draft.selection=selection;draft.phase=view;await saveDraft();}}
 function reorder(s){const order={};s.entries.forEach(e=>e.order=order[e.exercise.group]=(order[e.exercise.group]||0)+1);}
@@ -389,6 +392,11 @@ async function choose(id){
   if(!confirm(`Tienes ${selection.exercise.name} a medias. ¿Dejarlo sin registrar y empezar otro?`))return;
  }
  const exercise=exercises.find(e=>e.id===id);
+ if(isCircuit(exercise)){
+  if(draft.entries.some(x=>isCircuit(x.exercise))){toast('El circuito ya está apuntado.');return;}
+  draft.entries.push({id:uid(),exercise:{id:exercise.id,name:exercise.name,group:exercise.group},circuit:true,weight:0,reps:0,sets:0,toFailure:false,unilateral:false,dropset:false,isWarmup:false,grip:null,cableStation:null,seconds:0,feeling:null,order:draft.entries.filter(x=>x.exercise.group===exercise.group).length+1});
+  await saveDraft();haptic();render();toast('Circuito apuntado: hoy cuenta como día de Hyrox.');return;
+ }
  selection={exercise,grip:exercise.grips[0]||null,cableStation:'sala1',weight:0,sets:4,reps:exercise.name.startsWith('Curl 15')?15:exercise.name.startsWith('Curl 21')?21:10,toFailure:false,unilateral:unilateralMode(exercise)==='always',dropset:false};
  selection.weight=suggestWeight(sessions,exercise,selection.grip);
  view=exercise.grips.length>1?'grip':'setup';await saveSelection();render();
@@ -504,6 +512,7 @@ function numberSheet(kind){const reps=kind==='reps';openDialog(`<form id="number
 
 /* ---------- sessions ---------- */
 function entryRow(e){
+ if(e.circuit)return `<button type="button" class="row entry" data-edit-entry="${esc(e.id)}">${thumb(CIRCUIT)}<span class="grow"><strong>${esc(e.exercise.name)}</strong><small>Día de Hyrox · sin registros</small></span>${chevron()}</button>`;
  const ex=exercises.find(x=>x.id===e.exercise.id)||e.exercise,extra=[e.grip,ex.usesCable&&e.cableStation&&e.cableStation!=='sala1'?'Polea · '+stationName(e.cableStation):null,e.unilateral?'Unilateral':null,e.dropset?dsText(e.dropsetInfo):null].filter(Boolean).join(' · ');
  return `<button type="button" class="row entry" data-edit-entry="${esc(e.id)}">${thumb(ex)}<span class="grow"><strong>${esc(e.exercise.name)}</strong><small>${e.weight?num(e.weight):'—'} kg · ${repsText(e)} · ${e.sets||'—'} series</small>${extra?`<small class="accent">${esc(extra)}</small>`:''}<small class="faint">${[`${e.order}.º de ${esc(e.exercise.group.toLowerCase())}`,e.seconds?mmss(Math.round(e.seconds))+' efectivos':null,e.feeling?esc(e.feeling):null].filter(Boolean).join(' · ')}</small></span>${chevron()}</button>`;
 }
@@ -565,9 +574,12 @@ function readEntry(f,ex,old){
 const exerciseOptions=current=>groups.map(g=>{const list=exercises.filter(e=>e.group===g&&(!e.deleted||e.id===current));return list.length?`<optgroup label="${esc(g)}">${list.map(e=>`<option value="${esc(e.id)}" ${e.id===current?'selected':''}>${esc(e.name)}</option>`).join('')}</optgroup>`:'';}).join('');
 function entryEditor(entry){const ex=exercises.find(e=>e.id===entry.exercise.id)||{...entry.exercise,grips:[],usesCable:false};openDialog(`<form id="entry-form">${sheetBar('Editar ejercicio')}<input name="id" type="hidden" value="${esc(entry.id)}"><div class="list">${row('Ejercicio',`<select name="exercise">${exerciseOptions(entry.exercise.id)}</select>`)}</div>${entryFields(ex,entry)}<div class="list">${btn('Quitar ejercicio','remove-entry','row danger center')}</div></form>`);}
 function manualEntryEditor(ex){openDialog(`<form id="manual-form">${sheetBar(ex.name,'Añadir')}<input name="exercise" type="hidden" value="${esc(ex.id)}"><p class="muted center">${esc(date(currentSession().date))}</p>${entryFields(ex,null)}</form>`);}
+// Total time of a saved workout (start to finish), editable when it was left open by mistake.
+function durationRow(s){let m=s.finishedAt?Math.round((new Date(s.finishedAt)-new Date(s.date))/60000):null;if(!(m>=1))m=null;
+ return row('Duración',`<span class="duration"><input name="dur-h" type="number" inputmode="numeric" min="0" max="23" placeholder="–" value="${m==null?'':Math.floor(m/60)}" aria-label="Horas"><small>h</small><input name="dur-m" type="number" inputmode="numeric" min="0" max="59" placeholder="–" value="${m==null?'':m%60}" aria-label="Minutos"><small>min</small></span>`);}
 function sessionForm(s=null){
  const day=s?s.date:addDays(new Date(),-1);
- openDialog(`<form id="${s?'session-form':'past-form'}">${sheetBar(s?'Editar entreno':'Entreno pasado',s?'Guardar':'Crear')}<div class="list">${row('Fecha',`<input name="date" type="date" value="${dayKey(day)}" max="${dayKey(new Date())}" required>`)}</div><h2 class="section">Grupos</h2><div class="checks">${groups.map(g=>`<label><input type="checkbox" name="groups" value="${esc(g)}" ${s?.groups.includes(g)?'checked':''}><span>${muscleIcon(g)}${esc(g)}</span></label>`).join('')}</div>${s?'':'<p class="footnote">Después podrás añadir sus ejercicios uno a uno.</p>'}</form>`);
+ openDialog(`<form id="${s?'session-form':'past-form'}">${sheetBar(s?'Editar entreno':'Entreno pasado',s?'Guardar':'Crear')}<div class="list">${row('Fecha',`<input name="date" type="date" value="${dayKey(day)}" max="${dayKey(new Date())}" required>`)}${s?durationRow(s):''}</div>${s?'<p class="footnote">Duración total del entreno, por si se quedó abierto. Déjala en blanco si no la sabes.</p>':''}<h2 class="section">Grupos</h2><div class="checks">${[...groups,'Hyrox'].map(g=>`<label><input type="checkbox" name="groups" value="${esc(g)}" ${s?.groups.includes(g)?'checked':''}><span>${muscleIcon(g)}${esc(g)}</span></label>`).join('')}</div>${s?'':'<p class="footnote">Después podrás añadir sus ejercicios uno a uno.</p>'}</form>`);
 }
 function exerciseEditor(ex=null){
  openDialog(`<form id="exercise-form">${sheetBar(ex?'Editar ejercicio':'Nuevo ejercicio')}<input name="id" type="hidden" value="${esc(ex?.id||'')}"><div class="list">${row('Nombre',`<input name="name" required maxlength="120" value="${esc(ex?.name||'')}" placeholder="Obligatorio">`)}${row('Grupo',`<select name="group">${groups.map(g=>`<option ${g===(ex?.group||(filter!=='Todos'?filter:draft?.groups[0]))?'selected':''}>${g}</option>`).join('')}</select>`)}</div>
@@ -659,7 +671,12 @@ async function submit(form){
   const day=f.get('date'),picked=f.getAll('groups');if(!day)throw new Error('Elige una fecha.');if(!picked.length)throw new Error('Marca al menos un grupo.');
   const when=new Date(day+'T12:00:00').toISOString();
   if(formId==='past-form'){const s={id:uid(),date:when,groups:picked,entries:[],manual:true};await db.put('sessions',s);await load();editing=s.id;tab='history';filter=picked[0];search='';view='pick';close();render();toast('Entreno creado. Añade sus ejercicios.');return;}
-  const s=currentSession();s.date=when;s.groups=picked;await persistSession(s);await load();close();render();return;}
+  const s=currentSession(),old=new Date(s.date),start=new Date(day+'T00:00:00');start.setHours(old.getHours(),old.getMinutes(),old.getSeconds());
+  const h=f.get('dur-h'),m=f.get('dur-m'),mins=(Number(h)||0)*60+(Number(m)||0);
+  if((h!==''||m!=='')&&(mins<1||mins>24*60))throw new Error('Pon una duración entre 1 minuto y 24 horas.');
+  s.date=start.toISOString();s.groups=picked;
+  if(h===''&&m==='')delete s.finishedAt;else s.finishedAt=new Date(start.getTime()+mins*60000).toISOString();
+  await persistSession(s);await load();close();render();return;}
  if(formId==='manual-form'){
   const s=currentSession(),ex=exercises.find(e=>e.id===f.get('exercise'));
   s.entries.push({id:uid(),exercise:{id:ex.id,name:ex.name,group:ex.group},isWarmup:false,order:0,...readEntry(f,ex,null)});

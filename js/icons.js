@@ -47,7 +47,7 @@ export function muscleTint(group, amount = 0.16) {
 }
 export const muscleColors = {
   Pecho: '#E85D64', Espalda: '#E5B93F', 'Tríceps': '#D6AD32', 'Bíceps': '#36A782', Hombro: '#508BE8',
-  Pierna: '#4CAF70', Abdomen: '#35A6B5', 'Glúteo': '#E874B0', Antebrazo: '#8B69C6',
+  Pierna: '#4CAF70', Abdomen: '#35A6B5', 'Glúteo': '#E874B0', Antebrazo: '#8B69C6', Hyrox: '#FF5A1F',
 };
 
 const torso = [[42,12],[58,12],[61,22],[77,27],[87,49],[77,55],[68,39],[64,66],[66,87],[34,87],[36,66],[32,39],[23,55],[13,49],[23,27],[39,22]];
@@ -71,6 +71,8 @@ const artwork = {
 const poly = (points, fill) => `<polygon points="${points.map(p => p.join(',')).join(' ')}" fill="${fill}"/>`;
 
 export function muscleIcon(group, cls = '') {
+  if (group === 'Hyrox') // circuit day: a heart-rate line instead of a body
+    return `<svg class="muscle-icon ${cls}" viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="26" fill="var(--icon-bg,#f2f2f7)"/><path d="M18 52h16l7-16 10 30 8-22 5 8h18" fill="none" stroke="${muscleColors.Hyrox}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   const [body, marked] = artwork[group] || [[torso], []];
   const color = muscleColors[group] || '#64748B';
   return `<svg class="muscle-icon ${cls}" viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="26" fill="var(--icon-bg,#f2f2f7)"/><g stroke="#fff" stroke-width="1.5" stroke-linejoin="round">${body.map(p => poly(p, 'rgba(60,60,67,.3)')).join('')}${marked.map(p => poly(p, color)).join('')}</g></svg>`;
