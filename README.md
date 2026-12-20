@@ -1,128 +1,93 @@
-# Gym11 · appgym
+# Gym11
 
-App de pesos del Gym Eleven.
+Mobile-first **progressive web app (PWA)** for logging weight-training sessions, browsing your history and getting suggested loads based on your previous workouts. It installs on a phone's home screen, works offline and syncs between devices.
 
-PWA móvil para registrar entrenamientos de pesas, consultar el historial y proponer cargas a partir de los registros anteriores. HTML, CSS y JavaScript sin dependencias de ejecución, build ni backend.
+Built with plain HTML, CSS and JavaScript (ES modules). No frameworks and no build step. The only backend is a small API on Cloudflare Pages Functions for cloud backups.
 
-Los datos se guardan en IndexedDB en cada instalación. No hay cuentas, perfiles ni sincronización entre dispositivos. El catálogo se puede editar desde la aplicación; las imágenes incluidas permiten usarlo sin conexión.
+## Features
 
-## Abrir en local
+- **Workout logging.** Record exercises, sets, reps and weight during a session. The active session is saved after every change, and the rest timer uses timestamps so it recovers correctly after the phone screen locks.
+- **Suggested loads.** Proposes the weight for each exercise from your most recent logged sets, with separate history per pulley and grip variant, and taking muscle-fatigue flags into account.
+- **History.** Calendar and list views of past sessions.
+- **Editable exercise catalogue.** Starts from a bundled catalogue with illustrations; you can add and edit exercises.
+- **Offline first.** A service worker caches the whole app and its illustrations (about 24 MB on first install). Data lives in IndexedDB on the device.
+- **Cross-device sync.** Backups go to Cloudflare Workers KV. Every backup is a new entry (never overwritten), and changes made on different devices are merged record by record, with the most recent edit winning.
+- **Import and export.** Export all data as JSON from Settings. The importer shows what it will import before confirming and skips duplicates.
+- **Safe updates.** A new version waits until you tap "Update now" and is never applied while a workout is in progress. Updates remove old caches, never your data.
+
+## Install on your phone
+
+1. Open the published HTTPS URL in Safari (iPhone) or Chrome (Android).
+2. iPhone: **Share → Add to Home Screen**. Android: **menu → Install app**.
+3. Open Gym11 from its icon and wait for **Ready to use offline** in Settings.
+
+## Run locally
 
 ```sh
 python3 -m http.server 4173
 ```
 
-Abre `http://localhost:4173`. Los módulos y el service worker necesitan HTTP(S); no abras `index.html` directamente como archivo.
+Open `http://localhost:4173`. The ES modules and the service worker need HTTP(S), so don't open `index.html` as a file.
 
-## Pruebas
-
-Con Node.js 20 o posterior, sin instalar paquetes:
-
-```sh
-npm test
-```
-
-Las pruebas incluidas usan ejemplos y no necesitan historiales personales. Para comparar opcionalmente las referencias con un proyecto Swift conservado y unas notas históricas locales:
-
-```sh
-node tests/compare-swift.mjs /ruta/proyecto-swift /ruta/notas-historicas.json
-```
-
-Esa comparación requiere Xcode y compila únicamente una herramienta de prueba temporal. No compila ni instala la app iOS.
-
-## Publicar en GitHub Pages
-
-El repositorio tiene `index.html` y `.nojekyll` en la raíz.
-
-1. En GitHub abre **Settings → Pages**.
-2. En **Source**, selecciona **Deploy from a branch**.
-3. Selecciona **main** y **/(root)**, y guarda.
-4. Abre la URL HTTPS que indique GitHub.
-
-Las rutas relativas permiten alojarla también bajo `/appgym/`.
-
-## Publicar en Cloudflare Pages
-
-Conecta este repositorio y configura:
-
-- Rama de producción: `main`.
-- Framework: ninguno.
-- Comando de build: vacío.
-- Directorio de salida: `.` (raíz del repositorio).
-
-También puedes utilizar una subida directa de los archivos estáticos. Publicar el código en GitHub no activa por sí solo ninguno de los dos alojamientos.
-
-## Instalar en iPhone
-
-1. Abre la URL HTTPS publicada desde Safari.
-2. **Compartir → Añadir a pantalla de inicio**, con **Abrir como app web** si aparece.
-3. Abre Gym11 desde el icono y espera en Ajustes a **Lista para usar sin conexión**. La primera preparación descarga las ilustraciones, unos 24 MB.
-4. Importa tu copia JSON desde Ajustes si tienes registros anteriores.
-
-La sesión activa se guarda tras cada cambio. El cronómetro utiliza marcas de tiempo para reconstruirse al volver de bloquear la pantalla. La app solicita almacenamiento persistente; Safari decide si lo concede. Guarda copias JSON en Archivos periódicamente.
-
-## Perfiles y copias en la nube
-
-Al abrir la app por primera vez se pide el nombre y la inicial del apellido, por ejemplo «Alex F» (sin contraseña). Cualquier nombre nuevo crea su perfil; mayúsculas, acentos y el resto del apellido no cuentan («Alex Fernández» entra en «Alex F»). Los datos se sincronizan con la nube: la última copia del perfil es la versión compartida, así que Safari, el icono de la pantalla de inicio y otros móviles ven lo mismo. Cada dispositivo guarda una copia completa para funcionar sin conexión; los cambios se suben cuando hay internet y las versiones más nuevas de otro dispositivo se descargan al abrir la app (y cada 2 minutos con la app abierta).
-
-- `functions/api/[[path]].js`: API en Cloudflare Pages Functions. `POST /api/login`, `GET|POST /api/profiles/<id>/backups`, `GET /api/profiles/<id>/backups/<fecha|latest>`.
-- Las copias se guardan en Workers KV (binding `BACKUPS`: `gym11-backups` en producción, `gym11-backups-preview` en previsualizaciones). Cada copia es una entrada nueva; nunca se sobrescriben.
-- `js/cloud.js`: perfil y sincronización (`sync()`), recuperar y cerrar sesión. Cerrar sesión sincroniza y vacía el dispositivo.
-- Todo es automático, sin preguntas: si este dispositivo tiene cambios sin subir y la nube tiene una versión más nueva, se fusionan registro a registro (gana la edición más reciente de cada entreno; los entrenos borrados quedan marcados en `settings/deleted-sessions` para que no reaparezcan).
-- Un entreno en curso (borrador) nunca se toca al sincronizar.
-- Al entrar en un móvil vacío se recupera la última copia. Desde **Ajustes → Recuperar una copia** se puede volver a cualquier copia anterior.
-
-Para probar en local con KV simulado:
+To try the cloud sync locally with a simulated KV store:
 
 ```sh
 npx wrangler@4 pages dev . --kv BACKUPS
 ```
 
-## Exportar e importar
+## Tests
 
-En **Ajustes → Exportar copia JSON** se guardan catálogo, entrenos, preferencias y sesión activa. El importador muestra las cantidades antes de confirmar y evita duplicados por identificador. La opción de reemplazar permite actualizar explícitamente entrenos que ya existan.
-
-También acepta exportaciones Swift con `sessions`, `customExercises` y `gripSettings`, o una lista de sesiones codificadas por `JSONEncoder`. Convierte las fechas de Apple (segundos desde 01/01/2001), conserva los pesos decimales y resuelve las identidades antiguas de los ejercicios.
-
-Para extraer los datos de un contenedor descargado del iPhone mediante Xcode, sin modificar ese contenedor:
+Requires Node.js 20 or later, no packages to install:
 
 ```sh
-python3 tools/extract-swift-container.py /ruta/Gym11.xcappdata /ruta/Gym11-export.json
+npm test
 ```
 
-Para el antiguo almacenamiento de Alba, añade `--profile alba`. Después pasa el JSON al iPhone e impórtalo en su instalación de la PWA. Conserva el contenedor y la app Swift hasta comprobar la migración.
+## Deployment
 
-Los historiales y las copias personales no forman parte del repositorio. Los entrenos no se envían al alojamiento. Cambiar de dominio crea un almacenamiento distinto: exporta antes e importa después.
+The app is static files plus one API route, so it deploys easily:
 
-## Actualizaciones y offline
+- **Cloudflare Pages** (needed for cloud sync): connect the repository, production branch `main`, no framework, empty build command, output directory `.`. Bind a Workers KV namespace as `BACKUPS`.
+- **GitHub Pages** (offline app only, without sync): Settings → Pages → *Deploy from a branch* → `main` and `/(root)`. Relative paths let it run under a sub-path such as `/appgym/`.
 
-El service worker prepara toda la aplicación y sus ilustraciones antes de completar la instalación. Una versión nueva espera y ofrece **Actualizar ahora** en Ajustes. Se aplaza la activación mientras haya un entreno pendiente.
+On every release, bump `VERSION` in `sw.js`, and add any new runtime files to its `FILES` list so the service worker caches them.
 
-En cada publicación de una versión cambia `VERSION` en `sw.js`; si añades archivos de ejecución, añádelos también a `FILES`. Publica todos los archivos juntos. La actualización elimina las cachés antiguas de Gym11, nunca IndexedDB.
+## Project structure
 
-## Estructura
+```
+index.html, styles.css        # Mobile UI, light mode
+js/db.js                      # IndexedDB wrapper (stores: exercises, sessions, settings, drafts)
+js/model.js                   # Exercise identity, ordering by recent use, weight suggestions
+js/app.js                     # Navigation and workout flow
+js/cloud.js                   # Profile, sync, restore and sign out
+js/transfer.js                # Data validation, import and export
+js/icons.js                   # Inline SVG icons
+functions/api/[[path]].js     # Cloudflare Pages Functions API (login, backups)
+data/catalog.json             # Initial exercise catalogue
+assets/                       # Illustrations and icons
+manifest.json, sw.js          # Installability and offline support
+tests/, tools/                # Automated tests and utilities
+```
 
-- `index.html`, `styles.css`: interfaz móvil, modo claro y oscuro.
-- `js/db.js`: IndexedDB `gym11`, versión 1; almacenes `exercises`, `sessions`, `settings`, `drafts`.
-- `js/model.js`: identidad, orden por recientes y referencias de peso.
-- `js/app.js`: navegación y flujo de entrenamiento.
-- `js/transfer.js`: validación y transferencia de datos.
-- `data/catalog.json`: catálogo inicial; se copia una sola vez al almacenamiento editable.
-- `assets/`: ilustraciones e iconos.
-- `manifest.json`, `sw.js`: instalación y funcionamiento offline.
-- `tests/`, `tools/`: pruebas y herramienta de migración.
+## Cloud sync API
 
-Las referencias de peso conservan el comportamiento de Swift: última carga positiva para la misma identidad, agarre y polea, excluyendo las entradas posteriores al flag de fatiga del mismo músculo y día. Cada polea tiene un historial independiente.
+| Method | Route | Purpose |
+|---|---|---|
+| `POST` | `/api/login` | Open or create a profile |
+| `GET`, `POST` | `/api/profiles/<id>/backups` | List or upload backups |
+| `GET` | `/api/profiles/<id>/backups/<date or latest>` | Download a backup |
 
-El acceso a datos está separado de las funciones de cálculo para poder añadir sincronización en el futuro. Antes de hacerlo habrá que definir usuarios, conflictos y eliminaciones; no hay sincronización activa.
+## Limitations
 
-Algunas ilustraciones proceden de [RepDB](https://repdb.co). Otras se aportaron al proyecto como imágenes personalizadas.
+- **Simple profile login, no passwords.** A profile is identified by a first name plus the initial of the surname. It is meant for personal use among people who trust each other, not for sensitive data. Real authentication would be needed before opening it up.
+- **Data stays on the device** unless you sign in; workouts are never sent anywhere without a profile.
+- **Changing domain creates separate storage** (a browser limitation). Export before and import after.
+- **Persistent storage** is requested from the browser, which decides whether to grant it. Export JSON backups from time to time.
 
-## Diseño
+## Credits
 
-El aspecto sigue el de la app original en Swift (solo modo claro): portada con imagen, barra de pestañas de iOS, listas agrupadas, hojas inferiores para los formularios y controles nativos (segmentados, interruptores, contadores) en lugar de desplegables y casillas.
+Some exercise illustrations come from [RepDB](https://repdb.co); others were contributed as custom images. Line icons are adapted from [Lucide](https://lucide.dev) (ISC license).
 
-- `js/icons.js`: iconos SVG en línea. Los de línea equivalen a los SF Symbols del original (trazos adaptados de Lucide, licencia ISC); los de grupos musculares están portados del `MuscleIcon` de Swift.
-- `styles.css`: variables de color y componentes (`.card`, `.list`/`.row`, `.seg`, `.switch`, `.stepper`, `.choices`, `.chips`).
-- `assets/home-hero.jpg`: imagen de la portada, la misma de la app de Swift.
-- La pantalla en la que estabas se recuerda en `sessionStorage` (`gym11-nav`) para volver a ella si iOS recarga la app.
+## Author
+
+Alex Fernández Pacheco
